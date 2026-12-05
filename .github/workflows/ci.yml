@@ -17,7 +17,7 @@ jobs:
       - name: motores de banco
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq sqlite3 postgresql postgresql-client
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y -qq sqlite3 postgresql postgresql-client < /dev/null
 
       - name: jq (o modelo DOCUMENTO)
         # O `jq` costuma vir na imagem, mas "costuma" nao e garantia e a suite
@@ -28,7 +28,7 @@ jobs:
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
-          sudo apt-get install -y jq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y jq < /dev/null
           jq --version
           sudo service postgresql start
           # Falha ALTO se o servidor nao responder. Sem isto a suite PULARIA a
