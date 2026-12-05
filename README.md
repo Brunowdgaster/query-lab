@@ -256,6 +256,111 @@ uma com `JOIN` que devolve linhas repetidas e deixa remontar a hierarquia para
 o cliente. E o `saldo` ser derivado é invisível ao cliente: no tipo, campo
 calculado e campo armazenado são indistinguíveis.
 
+## `jq`: o quarto modelo de dados, e o achado que ele produziu
+
+O projeto compara o mesmo grafo em três modelos — relacional, grafo e RDF.
+Faltava o quarto, que é o mais comum em produção hoje e **não estava no
+plano**: o **documento**.
+
+E o `jq` é o caso extremo dele. Não há:
+
+| | |
+|---|---|
+| **esquema** | nada declara que `amizades` tem `a` e `b` |
+| **índice** | nenhuma estrutura é pré-construída |
+| **otimizador** | o programa roda como foi escrito |
+| **`EXPLAIN`** | não há plano para explicar, porque não há plano |
+
+As outras seções deste README trazem o `EXPLAIN` de cada motor. Esta não traz,
+e **a ausência é a informação**: no modelo documento o desempenho é
+consequência do código que alguém escreveu, não de uma decisão que o motor
+tomou.
+
+### As três dificuldades do SQL reaparecem — e é isso que prova a tese
+
+O [`sql/alcance.sql`](sql/alcance.sql) lista três coisas que o Cypher resolve
+sozinho e o SQL não: **espelhar a aresta**, **controlar o ciclo**, **contar os
+saltos**.
+
+Todas as três reaparecem em `jq`, num paradigma que não tem nada a ver com
+SQL. Esse é o argumento central do projeto medido outra vez: **a dificuldade
+está no modelo de dados, não na sintaxe.** Qualquer modelo sem travessia
+nativa paga as mesmas três contas.
+
+E o `jq` acrescenta uma quarta: **não há estado mutável.** Não dá para marcar
+um nó como visitado num conjunto que persiste — o conjunto tem de ser passado
+adiante a cada passo, e é por isso que o `until` carrega
+`{visto, fronteira, salto}`.
+
+### O contraste com o `bc` do `p13-legacy-bridge`
+
+O `bc` **não tem string**, e por isso o shell recorta o registro e o `bc` só
+calcula. O `jq` **tem**, e faz o trabalho todo: ele parseia o próprio CSV.
+
+Nenhum `cut`, `awk` ou Python entra no caminho — e a suíte **verifica isso**,
+porque sem a verificação a comparação mediria o shell em vez do `jq`.
+
+## O achado: a dificuldade nº 1 do projeto nunca era testada
+
+Escrevi um mutante que **remove o espelhamento da aresta**. Partindo da Ana,
+ele não muda nada:
+
+```
+ok    partindo da Ana, remover o espelho NÃO muda nada (achado, não defeito)
+```
+
+E não é defeito do `jq`. Apliquei o mesmo mutante ao `sql/alcance.sql` e
+medi: **o SQL também responde certo sem o espelho.**
+
+### A causa, e ela é estrutural
+
+A Ana tem o **menor id**. E o esquema declara:
+
+```sql
+CHECK (a < b)
+```
+
+Toda aresta aponta para um id maior — **por restrição, não por acaso**. Então
+toda travessia a partir da Ana sobe de id, e **nenhuma aresta é atravessada ao
+contrário**.
+
+A dificuldade que o projeto declara em primeiro lugar não era exercida por
+**nenhuma** das implementações.
+
+### Partindo da Gabi, o espelho vale 5 das 7 pessoas
+
+| | com espelho | sem espelho |
+|---|---|---|
+| partindo da **Ana** (id 1) | 5 pessoas | **5 pessoas** |
+| partindo da **Gabi** (id 7) | 7 pessoas | **2 pessoas** |
+
+Medido nos dois modelos, e eles concordam pessoa a pessoa:
+
+```
+ok    partindo da Gabi o espelho vale 7 pessoas contra 2 — a guarda É exercida
+ok    partindo da Gabi, jq (documento) == SQL (relacional), pessoa a pessoa
+```
+
+> Por isso o nó inicial do `jq/alcance.jq` é **parâmetro**, e não `"Ana"` fixo
+> no código. Não é generalidade gratuita: é o que torna a guarda verificável.
+
+**O que fica declarado:** o `jq` e o SQL agora cobrem o caso. As outras cinco
+implementações da travessia — Cypher, SPARQL, GraphQL, Python — continuam
+exercitando apenas a partir da Ana, e estendê-las é trabalho pendente, não
+trabalho feito.
+
+### E o `.import` do SQLite recusou minhas linhas em silêncio
+
+A primeira tentativa de montar o conjunto com a aresta invertida usava
+`.import` de um CSV. As linhas `2,1` e `4,2` foram **rejeitadas pelo
+`CHECK (a < b)`** — e com o `stderr` suprimido, o banco ficou com **duas**
+arestas em vez de quatro e a consulta respondeu sem erro.
+
+Foi assim que o achado apareceu. **E é também como ele quase passou por outra
+coisa:** eu estava a um passo de concluir que o SQL tinha um defeito de
+travessia, quando o que havia era um `INSERT` silenciosamente recusado. A
+suíte agora usa `sql/carga.sql`, e o comentário no arquivo registra o porquê.
+
 ## O menor caminho não é único, e isso mudou a verificação
 
 A pergunta do caminho (*"qual o menor caminho de Ana até Gabi?"*) era

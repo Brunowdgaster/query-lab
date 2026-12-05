@@ -8,7 +8,7 @@ on:
 
 jobs:
   consultas:
-    name: consultas (SQL ANSI, PL/pgSQL, T-SQL, Python)
+    name: consultas (SQL ANSI, PL/pgSQL, T-SQL, Python, jq)
     runs-on: ubuntu-latest
 
     steps:
@@ -18,6 +18,18 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq sqlite3 postgresql postgresql-client
+
+      - name: jq (o modelo DOCUMENTO)
+        # O `jq` costuma vir na imagem, mas "costuma" nao e garantia e a suite
+        # em modo exigente trata ausencia como FALHA.
+        #
+        # Sem `-qq`: foi ele que escondeu, no p08, o apt abortando por um nome
+        # de pacote errado.
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get install -y jq
+          jq --version
           sudo service postgresql start
           # Falha ALTO se o servidor nao responder. Sem isto a suite PULARIA a
           # metade PostgreSQL e passaria verde tendo verificado um terco do que

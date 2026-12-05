@@ -7,3 +7,4 @@
 # Artefato de build do Python: nao e codigo, e gerado a cada execucao.
 __pycache__/
 *.py[cod]
+build/

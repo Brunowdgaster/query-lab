@@ -12,6 +12,11 @@ set -uo pipefail
 
 cd "$(dirname "$0")"
 
+# `build/` e ignorado pelo git. Criar aqui: esta falha aconteceu no p13 e no
+# p05, porque o diretorio existia na minha maquina de trabalho anterior e a
+# suite dependia disso sem dar para notar.
+mkdir -p build
+
 OK=0
 FALHOU=0
 PULADO=0
@@ -361,6 +366,141 @@ else
     fi
 fi
 
+# ---------------------------------------------------------------------------
+secao 'jq/ — o modelo DOCUMENTO, sem esquema, sem índice, sem EXPLAIN'
+
+# O projeto compara relacional, grafo e RDF. Faltava o quarto modelo, que e o
+# mais comum em producao hoje e nao estava no plano: o DOCUMENTO.
+#
+# O jq e o caso extremo dele -- sem esquema, sem indice, sem otimizador e sem
+# EXPLAIN. As outras secoes trazem o plano de cada motor; esta nao traz, e a
+# ausencia e a informacao: aqui o desempenho e consequencia do codigo que
+# alguem escreveu, nao de uma decisao que o motor tomou.
+if ! tem jq; then
+    pula 'jq ausente'
+else
+    JQA="--rawfile pessoas dados/pessoas.csv --rawfile amizades dados/amizades.csv"
+
+    # 1. A MESMA RESPOSTA, byte a byte -- este projeto compara com `diff`, e
+    #    nao com tolerancia, porque a pergunta tem UMA resposta certa.
+    # shellcheck disable=SC2086
+    if jq -n -f jq/alcance.jq $JQA > build/jq_alcance.json 2> build/jq.err; then
+        if diff -q dados/esperado/alcance.json build/jq_alcance.json > /dev/null; then
+            passa 'jq == o esperado, byte a byte (modelo documento, zero esquema)'
+        else
+            falha 'o jq divergiu da resposta esperada'
+            diff dados/esperado/alcance.json build/jq_alcance.json | head -6 | sed 's/^/        /'
+        fi
+    else
+        falha 'o jq falhou'
+        head -4 build/jq.err | sed 's/^/        /'
+    fi
+
+    # 2. NENHUMA FERRAMENTA AUXILIAR: o jq parseia o proprio CSV.
+    #
+    #    Nao e detalhe. No p13 o `bc` nao tem string, e o shell TEM de recortar
+    #    o registro. Se aqui houvesse `cut` ou `awk` no caminho, a comparacao
+    #    mediria o shell e nao o jq.
+    if grep -qE '^[^#]*\b(cut|awk|sed|python|perl)\b' jq/alcance.jq; then
+        falha 'o jq/alcance.jq invoca ferramenta externa — mediria o shell'
+    else
+        passa 'o jq parseia o próprio CSV: nenhum cut/awk/python no caminho'
+    fi
+
+    # 3. AS MUTACOES.
+    #
+    #    O sql/alcance.sql declara TRES dificuldades que o Cypher resolve
+    #    sozinho: espelhar a aresta, controlar o ciclo, contar os saltos.
+    #    Todas reaparecem em jq, num paradigma sem relacao com SQL -- e isso e
+    #    a tese do projeto medida outra vez: a dificuldade esta no MODELO, nao
+    #    na sintaxe. Cada uma ganha um mutante que TEM de quebrar.
+    if ! python3 dados/gera_mutantes.py; then
+        falha 'não consegui gerar os mutantes do jq'
+    else
+        # 3a. O CICLO. O grafo tem ciclo (1-2-4-6-5-3-1); sem `visto` a
+        #     resposta sai errada e a propria Ana reaparece.
+        # shellcheck disable=SC2086
+        timeout 60 jq -n -f build/m2_sem_visto.jq $JQA > build/m2.json 2>&1
+        if diff -q dados/esperado/alcance.json build/m2.json > /dev/null 2>&1; then
+            falha 'sem o controle de ciclo a resposta não mudou — a guarda não é exercida'
+        elif grep -q '"Ana"' build/m2.json; then
+            passa 'sem o controle de ciclo, a própria Ana reaparece na resposta'
+        else
+            passa 'sem o controle de ciclo a resposta quebra'
+        fi
+
+        # 3b. A CONTAGEM. A Gabi esta a QUATRO saltos de proposito, e um
+        #     off-by-one a inclui.
+        # shellcheck disable=SC2086
+        timeout 60 jq -n -f build/m3_offbyone.jq $JQA > build/m3.json 2>&1
+        if grep -q '"Gabi"' build/m3.json; then
+            passa 'o off-by-one no limite de saltos inclui a Gabi (que está a 4)'
+        else
+            falha 'o off-by-one não mudou a resposta — o limite não é exercido'
+        fi
+
+        # 3c. O ESPELHAMENTO -- e aqui ha um achado sobre o CORPUS do projeto,
+        #     e nao sobre o jq.
+        #
+        #     Partindo da Ana, remover o espelho NAO MUDA NADA. Medido, e nao
+        #     so em jq: o mesmo mutante aplicado ao sql/alcance.sql tambem nao
+        #     muda nada.
+        #
+        #     A causa: a Ana tem o MENOR id e o esquema declara
+        #     `CHECK (a < b)`. Toda aresta aponta para id maior, por
+        #     RESTRICAO, entao toda travessia a partir dela sobe -- e nenhuma
+        #     aresta e atravessada ao contrario.
+        #
+        #     A dificuldade numero 1 que o projeto declara nunca era exercida
+        #     por NENHUMA implementacao. Partindo da Gabi (id 7) o espelho e
+        #     carga util: 7 pessoas com ele, 2 sem.
+        # shellcheck disable=SC2086
+        timeout 60 jq -n -f build/m1_sem_espelho.jq $JQA > build/m1_ana.json 2>&1
+        if diff -q dados/esperado/alcance.json build/m1_ana.json > /dev/null 2>&1; then
+            passa 'partindo da Ana, remover o espelho NÃO muda nada (achado, não defeito)'
+            echo '        A Ana tem o menor id e o esquema declara CHECK (a < b):'
+            echo '        toda travessia a partir dela sobe de id, e nenhuma aresta'
+            echo '        e atravessada ao contrario. Medido tambem no SQL.'
+        else
+            falha 'o espelho passou a importar partindo da Ana — o corpus mudou'
+        fi
+
+        # shellcheck disable=SC2086
+        certo=$(timeout 60 jq -n -f jq/alcance.jq --arg nome_inicio Gabi $JQA | jq -r 'length' 2>/dev/null)
+        # shellcheck disable=SC2086
+        mut=$(timeout 60 jq -n -f build/m1_sem_espelho.jq --arg nome_inicio Gabi $JQA | jq -r 'length' 2>/dev/null)
+        if [ "$certo" = "7" ] && [ "$mut" = "2" ]; then
+            passa "partindo da Gabi o espelho vale $certo pessoas contra $mut — a guarda É exercida"
+        else
+            falha "partindo da Gabi esperava 7 contra 2, e deu $certo contra $mut"
+        fi
+    fi
+
+    # 4. VALIDACAO CRUZADA entre dois modelos de dados, numa pergunta que o
+    #    corpus nao cobria.
+    dbg=build/gabi.db
+    rm -f "$dbg"
+    if tem sqlite3 && sqlite3 "$dbg" < sql/esquema.sql 2>/dev/null && sqlite3 "$dbg" < sql/carga.sql 2>/dev/null; then
+        # `sql/carga.sql`, e nao um `.import` do CSV. A primeira tentativa
+        # usava `.import`, e as linhas que eu quis inserir foram RECUSADAS em
+        # silencio pelo `CHECK (a < b)`. Com o stderr suprimido, o banco ficou
+        # com duas arestas em vez de quatro e a consulta respondeu sem erro --
+        # foi assim que o achado apareceu, e e tambem como ele quase passou
+        # por outra coisa.
+        sed "s/nome = 'Ana'/nome = 'Gabi'/" sql/alcance.sql > build/sql_gabi.sql
+        sqlite3 -noheader -list "$dbg" < build/sql_gabi.sql 2>/dev/null | tr '|' '/' | sort > build/sql_gabi.txt
+        # shellcheck disable=SC2086
+        jq -n -f jq/alcance.jq --arg nome_inicio Gabi $JQA | jq -r '.[] | "\(.nome)/\(.saltos)"' | sort > build/jq_gabi.txt
+        if [ -s build/sql_gabi.txt ] && diff -q build/sql_gabi.txt build/jq_gabi.txt > /dev/null 2>&1; then
+            passa 'partindo da Gabi, jq (documento) == SQL (relacional), pessoa a pessoa'
+        else
+            falha 'jq e SQL discordam partindo da Gabi'
+            diff build/sql_gabi.txt build/jq_gabi.txt | head -6 | sed 's/^/        /'
+        fi
+    else
+        pula 'validação cruzada jq×SQL partindo da Gabi (sqlite ausente)'
+    fi
+fi
 # ---------------------------------------------------------------------------
 secao 'tsql/ — T-SQL no SQL Server, e o que o dialeto cobra'
 
