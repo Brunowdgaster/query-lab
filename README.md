@@ -1,5 +1,72 @@
 # query-lab — a mesma pergunta, oito linguagens, três modelos de dados
 
+<!-- APRESENTACAO: gerado por p12-toolbelt/lua/apresenta.lua -->
+
+## Sobre este repositório
+
+Este é **um de catorze repositórios** de um portfólio cuja finalidade é demonstrar
+domínio do **maior número possível de linguagens de programação** — hoje
+**102 linguagens distintas**, e cada uma **verificada por execução**, não
+por aparecer numa lista.
+
+O que isso quer dizer, concretamente: nenhuma linguagem entra na contagem
+por ter um arquivo no repositório. Ela entra quando existe uma suíte que a
+**roda** e compara o resultado com uma referência independente — e quando
+essa suíte passa na integração contínua, numa máquina limpa. São
+**121 de 132** itens feitos no conjunto.
+
+O índice — o plano dos catorze projetos, o ambiente completo e a contagem
+auditável — está em
+**[poliglota](https://github.com/Brunowdgaster/poliglota)**.
+
+### As nove linguagens deste projeto
+
+- **Cypher**
+- **GraphQL**
+- **PL/SQL**
+- **PL/pgSQL**
+- **Python**
+- **SPARQL**
+- **SQL**
+- **T-SQL**
+- **jq**
+
+### As ferramentas usadas, e por quê
+
+A mesma pergunta respondida em oito linguagens sobre **três motores de
+dados**: `sqlite3` (embutido), `postgresql` (servidor) e processamento em
+arquivo. A escolha de ter três é o conteúdo — a mesma consulta em SQL não dá
+o mesmo plano, nem o mesmo custo, nem às vezes o mesmo resultado, e é aí que
+mora a surpresa.
+
+`jq` entra como a ferramenta de consulta sobre JSON, e GraphQL como a camada
+que reformula a pergunta. O ponto não é qual é mais rápido: é que *"a mesma
+pergunta"* é uma afirmação que precisa de verificação.
+
+Toda ferramenta instalada para este portfólio está registrada no
+**[AMBIENTE.md](https://github.com/Brunowdgaster/poliglota/blob/main/AMBIENTE.md)**
+do índice — com versão, tamanho em disco, **o comando que a desinstala**
+e o motivo de ela existir. **Nada foi pago**: a regra declarada do
+portfólio é usar apenas o que é gratuito e sem cadastro.
+
+### Como foi desenvolvido
+
+Oito implementações, uma resposta esperada, e comparação direta. O projeto
+não aceita "aproximadamente igual": agregação sobre os mesmos dados é
+determinística, e qualquer divergência é defeito ou achado — nunca ruído.
+
+O `roda.sh` **para o PostgreSQL do sistema antes de subir o seu**, para que a
+suíte não dependa do estado da sua máquina — essa é a diferença entre um teste
+e uma coincidência.
+
+O método é o mesmo nos catorze repositórios: **a afirmação
+vem sempre com o comando que a verifica**. Quando uma ferramenta falta, a
+suíte diz `pulado` em vez de passar em silêncio — e a variável de
+ambiente **`P10_EXIGE=1`** transforma pulo em falha, que é o modo que a
+integração contínua usa. *Verde porque a ferramenta faltou* não é verde.
+
+<!-- FIM APRESENTACAO -->
+
 Um domínio (grafo social + transações), uma pergunta, e implementações em
 **SQL ANSI, PL/pgSQL, PL/SQL, T-SQL, Cypher, SPARQL, GraphQL e Python** — que
 têm de dar **a mesma resposta**, verificada por script.
