@@ -4,10 +4,33 @@
 
 ## Sobre este repositório — **P10 de 14**
 
-Este é o **projeto P10 — `query-lab`**, o décimo de **catorze** repositórios de um
-portfólio cuja finalidade é demonstrar domínio do **maior número possível
-de linguagens de programação** — hoje **102 linguagens distintas**, e cada
+### O que este projeto faz
+
+**A mesma pergunta feita a um banco de dados, de oito jeitos.**
+
+A pergunta é concreta: *dentro de uma rede de pessoas, quem são os amigos de
+amigos que movimentaram dinheiro?* Qualquer rede social ou banco faz esse tipo
+de consulta o tempo todo.
+
+O que muda é **como** você pergunta. Existem linguagens de consulta
+diferentes, e três maneiras bem distintas de guardar os dados: em tabelas, em
+grafo (pontos ligados por linhas) e em formato de documento.
+
+Aqui a mesma pergunta é escrita em **oito linguagens**, sobre os três modelos,
+e todas têm de devolver **a mesma resposta** — verificado por programa.
+
+O interessante não é qual é mais rápida: é que *"a mesma pergunta"* é uma
+afirmação que precisa ser provada, e às vezes não se sustenta.
+
+### Por que ele existe
+
+Este é o **projeto P10 — `query-lab`**, o décimo de **catorze projetos** de um portfólio
+cuja finalidade é demonstrar domínio do **maior número possível de
+linguagens de programação** — hoje **102 linguagens distintas**, e cada
 uma **verificada por execução**, não por aparecer numa lista.
+
+São catorze projetos em **quinze repositórios**: o décimo quinto é o **índice**, que guarda o
+plano, o ambiente e a contagem do conjunto — e não é um projeto.
 
 O que isso quer dizer, concretamente: nenhuma linguagem entra na contagem
 por ter um arquivo no repositório. Ela entra quando existe uma suíte que a
